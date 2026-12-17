@@ -1,0 +1,17 @@
+name: CPU tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.0'
+      - run: make check
+      - run: uv run --python 3.12 --frozen --group cpu pytest -m 'not cuda and not distributed and not performance'

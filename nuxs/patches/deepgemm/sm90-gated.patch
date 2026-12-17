@@ -1,0 +1,168 @@
+--- a/csrc/apis/sm90_mega.hpp
++++ b/csrc/apis/sm90_mega.hpp
+@@ -21,4 +21,16 @@
+ static constexpr int kSM90MegaMoETokenAlignment = 128;
+ 
++// Only these enum names may be interpolated into the L1 JIT source.
++static const char* sm90_mega_gate(const std::string& activation) {
++    if (activation == "swiglu") return "SwiGLU";
++    if (activation == "swiglu-tanh") return "SwiGLUTanh";
++    if (activation == "swiglu_oai") return "SwiGLUOAI";
++    if (activation == "swiglu_oai-tanh") return "SwiGLUOAITanh";
++    if (activation == "reglu") return "ReGLU";
++    if (activation == "geglu") return "GeGLU";
++    if (activation == "glu") return "GLU";
++    DG_HOST_UNREACHABLE("Unsupported SM90 FP8 MegaMoE gated activation");
++}
++
+ static int get_token_alignment_for_sm90_mega_moe() {
+     return kSM90MegaMoETokenAlignment;
+@@ -35,6 +47,5 @@
+     if (not use_fp8_dispatch)
+         DG_HOST_UNREACHABLE("SM90 FP8 MegaMoE currently supports FP8 dispatch only");
+-    if (activation != "swiglu")
+-        DG_HOST_UNREACHABLE("SM90 FP8 MegaMoE currently supports the swiglu activation only");
++    sm90_mega_gate(activation);
+     DG_HOST_ASSERT(num_max_tokens_per_rank > 0 and
+                    num_max_tokens_per_rank % kSM90MegaMoETokenAlignment == 0);
+@@ -179,6 +190,5 @@
+     if (rm != 128 or rn != 128 or rk != 128)
+         DG_HOST_UNREACHABLE("SM90 FP8 MegaMoE requires recipe=(128, 128, 128)");
+-    if (activation != "swiglu")
+-        DG_HOST_UNREACHABLE("SM90 FP8 MegaMoE currently supports the swiglu activation only");
++    const auto gate = sm90_mega_gate(activation);
+ 
+     // Activation checks
+@@ -251,5 +261,5 @@
+                      num_tokens, num_topk,
+                      hidden, intermediate_hidden,
+-                     activation_clamp, fast_math);
++                     gate, activation_clamp, fast_math);
+ 
+     if (get_env<int>("DG_COMM_KERNEL_DEBUG"))
+--- a/csrc/jit_kernels/impls/sm90_fp8_mega_moe.hpp
++++ b/csrc/jit_kernels/impls/sm90_fp8_mega_moe.hpp
+@@ -31,4 +31,5 @@
+         int num_experts, num_topk;
+         int num_ranks;
++        const char* gate;
+         float activation_clamp;
+         bool fast_math;
+@@ -64,5 +65,5 @@
+             "sm90_fp8_mega_moe_l2_impl";
+         const auto phase_template_args = args.kernel_phase == KernelPhase::Linear1 ?
+-            fmt::format(",\n        {}", args.config.nmajor_schedule ? "true" : "false") :
++            fmt::format(",\n        {}, SM90Gate::{}", args.config.nmajor_schedule ? "true" : "false", args.gate) :
+             fmt::format(",\n        {}, {}, {}",
+                         args.config.direct_l2_scatter ? "true" : "false",
+@@ -143,4 +144,5 @@
+     const int& num_tokens, const int& num_topk,
+     const int& hidden, const int& intermediate_hidden,
++    const char* gate,
+     const float& activation_clamp,
+     const bool& fast_math
+@@ -257,4 +259,5 @@
+         .num_experts = num_experts, .num_topk = num_topk,
+         .num_ranks = num_ranks,
++        .gate = gate,
+         .activation_clamp = activation_clamp,
+         .fast_math = fast_math,
+--- a/deep_gemm/include/deep_gemm/impls/sm90_fp8_mega_moe.cuh
++++ b/deep_gemm/include/deep_gemm/impls/sm90_fp8_mega_moe.cuh
+@@ -154,5 +154,7 @@
+     kActivationClamp, kFastMath, kFP8SwapAB, kBF16ScaledAccumRequested
+ 
+-template <typename MegaMoEPhase, DG_SM90_FP8_MOE_TEMPLATE_PARAMS>
++enum class SM90Gate { SwiGLU, SwiGLUTanh, SwiGLUOAI, SwiGLUOAITanh, ReGLU, GeGLU, GLU };
++
++template <typename MegaMoEPhase, DG_SM90_FP8_MOE_TEMPLATE_PARAMS, SM90Gate kGate = SM90Gate::SwiGLU>
+ CUTLASS_DEVICE void
+ sm90_fp8_mega_moe_core(DG_SM90_FP8_MOE_CORE_ARGS_DECL) {
+@@ -1685,10 +1687,26 @@
+ 
+             if (is_linear1_phase) {
+-                if constexpr (kSwapABActive) {
+-                    auto silu = [](float x) -> float {
+-                        const float e = kFastMath ? __expf(-x) : expf(-x);
+-                        const float sig = kFastMath ? math::fast_rcp(1.0f + e) : 1.0f / (1.0f + e);
+-                        return x * sig;
+-                    };
++                auto gated = [](float x, float value) -> float {
++                    constexpr bool oai = kGate == SM90Gate::SwiGLUOAI or kGate == SM90Gate::SwiGLUOAITanh;
++                    constexpr float alpha = oai ? 1.702f : 1.0f;
++                    if constexpr (oai)
++                        value += 1.0f;
++                    if constexpr (kGate == SM90Gate::ReGLU) {
++                        return fmaxf(x, 0.0f) * value;
++                    } else if constexpr (kGate == SM90Gate::GeGLU) {
++                        const float t = 0.7978845608028654f * (x + 0.044715f * (x * x * x));
++                        return 0.5f * x * (1.0f + tanhf(t)) * value;
++                    } else if constexpr (kGate == SM90Gate::SwiGLUTanh or kGate == SM90Gate::SwiGLUOAITanh) {
++                        const float h = 0.5f * x;
++                        return (h * tanhf(alpha * h) + h) * value;
++                    } else {
++                        const float e = kFastMath ? __expf(-alpha * x) : expf(-alpha * x);
++                        const float sig = kFastMath ? math::fast_rcp(1.0f + e) : 1.0f / (1.0f + e);
++                        if constexpr (kGate == SM90Gate::GLU)
++                            return sig * value;
++                        return x * sig * value;
++                    }
++                };
++                if constexpr (kSwapABActive) {
+                     auto clamp_gate = [](float& x) {
+                         if constexpr (kActivationClamp != cute::numeric_limits<float>::infinity())
+@@ -1713,5 +1731,5 @@
+                                 .template get_base_ptr<float>();
+                             smem_cd_swap_l1_fp32[token_0 * L1_OUT_BLOCK_N + out_col_base] =
+-                                silu(g0) * u0 * weight_0;
++                                gated(g0, u0) * weight_0;
+                         }
+                         if (token_1 < valid_m) {
+@@ -1724,5 +1742,5 @@
+                                 .template get_base_ptr<float>();
+                             smem_cd_swap_l1_fp32[token_1 * L1_OUT_BLOCK_N + out_col_base] =
+-                                silu(g1) * u1 * weight_1;
++                                gated(g1, u1) * weight_1;
+                         }
+                     };
+@@ -1828,13 +1846,7 @@
+                         float u_r1_c1 = final_accum[up*4   + 3]; clamp_up(u_r1_c1);
+ 
+-                        auto silu = [](float x) {
+-                            const float e = kFastMath ? __expf(-x) : expf(-x);
+-                            const float sig = kFastMath ? math::fast_rcp(1.0f + e) : 1.0f / (1.0f + e);
+-                            return x * sig;
+-                        };
+-
+-                        if (valid_r0) {
+-                            swiglu_r0[p][0] = silu(g_r0_c0) * u_r0_c0;
+-                            swiglu_r0[p][1] = silu(g_r0_c1) * u_r0_c1;
++                        if (valid_r0) {
++                            swiglu_r0[p][0] = gated(g_r0_c0, u_r0_c0);
++                            swiglu_r0[p][1] = gated(g_r0_c1, u_r0_c1);
+                             amax_r0[sf_group] = cute::max(
+                                 amax_r0[sf_group],
+@@ -1845,6 +1857,6 @@
+                         }
+                         if (valid_r1) {
+-                            swiglu_r1[p][0] = silu(g_r1_c0) * u_r1_c0;
+-                            swiglu_r1[p][1] = silu(g_r1_c1) * u_r1_c1;
++                            swiglu_r1[p][0] = gated(g_r1_c0, u_r1_c0);
++                            swiglu_r1[p][1] = gated(g_r1_c1, u_r1_c1);
+                             amax_r1[sf_group] = cute::max(
+                                 amax_r1[sf_group],
+@@ -2317,5 +2329,6 @@
+ 
+ template <DG_SM90_FP8_MOE_TEMPLATE_PARAMS,
+-          bool kNMajorScheduleRequested = false>
++          bool kNMajorScheduleRequested = false,
++          SM90Gate kGate = SM90Gate::SwiGLU>
+ CUTLASS_GLOBAL __launch_bounds__(
+     kNumDispatchThreads + kNumNonEpilogueThreads + kNumEpilogueThreads, 1) void
+@@ -2323,5 +2336,5 @@
+     using Phase = MegaMoEPhasePolicy<
+         MegaMoEPhaseKind::Linear1, kNMajorScheduleRequested>;
+-    sm90_fp8_mega_moe_core<Phase, DG_SM90_FP8_MOE_CORE_TEMPLATE_ARGS>(
++    sm90_fp8_mega_moe_core<Phase, DG_SM90_FP8_MOE_CORE_TEMPLATE_ARGS, kGate>(
+         DG_SM90_FP8_MOE_KERNEL_ARGS);
+ }

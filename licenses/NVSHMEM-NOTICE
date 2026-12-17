@@ -1,0 +1,12 @@
+This software contains source code provided by NVIDIA Corporation.
+
+The DeepEP extension implements expert dispatch and combination. It incorporates
+NVSHMEM device code and a modified NVSHMEM-derived IBGDA header for use only by
+that application on NVIDIA GPUs. No standalone SDK is provided.
+
+The NVIDIA portions remain subject to the NVIDIA SDK agreement, NVSHMEM
+supplement and third-party notices in NVSHMEM-LICENSE.txt. They are not
+licensed under the MIT, BSD or Apache terms of the surrounding code. Do not
+extract, access separately, or redistribute those portions except as permitted
+by the applicable NVIDIA terms. The NVSHMEM host library is installed separately
+from NVIDIA and remains subject to its own terms.

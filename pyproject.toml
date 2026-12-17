@@ -1,0 +1,215 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nuxs"
+version = "0.1.0"
+description = "NuXS: Efficient Execution of Adaptive-Compute MoEs"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "BSD-3-Clause AND Apache-2.0 AND MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/*"]
+dependencies = ["torch>=2.8,<3"]
+
+[project.urls]
+Repository = "https://github.com/perceptron-ai-inc/nuxs"
+Documentation = "https://github.com/perceptron-ai-inc/nuxs/tree/main/docs"
+Issues = "https://github.com/perceptron-ai-inc/nuxs/issues"
+
+[project.optional-dependencies]
+training = [
+  "torch==2.13.0; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "triton==3.7.1; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-cuda-nvcc==13.0.88; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-cuda-crt==13.0.88; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-cuda-cccl==13.0.85; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-nvvm==13.0.88; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "ninja>=1.11,<2; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nuxs-kernels==0.1.0; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-cutlass-dsl[cu13]==4.6.0; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+all = [
+  "nuxs[training]",
+  "vllm==0.27.1; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "nvidia-nvshmem-cu13==3.4.5; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[dependency-groups]
+dev = [
+  "build>=1.3,<2",
+  "hypothesis>=6.140,<7",
+  "import-linter==2.17",
+  "pytest>=8.4,<10",
+  "ruff==0.17.5",
+  "ty==1.4.0",
+]
+cpu = ["torch>=2.8,<3"]
+native-build = [
+  "setuptools>=77.0.3",
+  "wheel==0.45.1",
+  "auditwheel==6.8.2; sys_platform == 'linux'",
+  "patchelf>=0.17; sys_platform == 'linux'",
+]
+
+[tool.uv]
+required-version = "==0.9.0"
+default-groups = ["dev"]
+conflicts = [
+  [{ group = "cpu" }, { extra = "all" }],
+  [{ group = "cpu" }, { extra = "training" }],
+]
+
+[tool.uv.dependency-groups]
+native-build = { requires-python = "==3.12.*" }
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" },
+  { index = "pypi", extra = "training" },
+]
+nuxs-kernels = { path = "kernels" }
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.nuxs.deep-gemm]
+git = "https://github.com/deepseek-ai/DeepGEMM.git"
+rev = "572557e7ae9ad5331b81a1c250f141fba2c57962"
+
+[tool.hatch.build]
+exclude = ["/nuxs/patches"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["nuxs"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["nuxs", "pyproject.toml", "README.md", "CITATION.cff", "LICENSE", "THIRD_PARTY_NOTICES.md", "licenses"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --import-mode=importlib"
+pythonpath = [".", "benchmarks"]
+markers = [
+  "cuda: requires CUDA hardware and the selected backend profile",
+  "distributed: requires an existing multi-GPU allocation",
+  "performance: controlled hardware performance comparison",
+  "historical: diagnostic historical case, not a qualification pass",
+  "integration: actual runtime or native lifecycle integration",
+]
+
+[tool.importlinter]
+root_package = "nuxs"
+include_external_packages = true
+
+# Only a backend's own modules may depend on it. This also covers new core modules.
+[[tool.importlinter.contracts]]
+name = "Training stays independent of inference and out of the core"
+type = "protected"
+protected_modules = ["nuxs.training"]
+allowed_importers = ["nuxs.training"]
+
+[[tool.importlinter.contracts]]
+name = "Inference stays independent of training and out of the core"
+type = "protected"
+protected_modules = ["nuxs.inference"]
+allowed_importers = ["nuxs.inference"]
+
+[[tool.importlinter.contracts]]
+name = "Library code never imports development tools"
+type = "forbidden"
+source_modules = ["nuxs"]
+forbidden_modules = ["benchmarks", "examples", "tests", "setup_native"]
+
+[tool.ty.src]
+include = ["nuxs"]
+exclude = ["nuxs/patches"]
+
+[tool.ty.rules]
+unsound-return = "error"
+
+[tool.ty.analysis]
+# The CPU check still analyzes our adapters; only the native distributions are optional.
+allowed-unresolved-imports = [
+  "cuda.**", "cutlass.**", "nuxs_kernels.**", "triton.**", "vllm.**",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["nuxs/patches"]
+force-exclude = true
+
+[tool.ruff.lint]
+# Use the full stable rule set from the locked Ruff version; exclude conventions that do not fit this repo.
+select = ["ALL"]
+ignore = [
+  "C408",             # Keyword dict(...) is useful for named tensor bundles.
+  "COM812", "ISC001", # Let the formatter own commas and string layout.
+  "CPY001",           # Licensing lives in LICENSE, THIRD_PARTY_NOTICES and inherited headers.
+  "D105", "D107",     # Magic methods and constructors share their class's documentation.
+  "EM", "TRY003",      # Inline exception messages keep each validation next to its error.
+  "FBT",              # Native and upstream calling conventions include positional flags.
+  "N803", "N806",     # Tensor dimensions use standard mathematical names.
+  "S101",             # Pytest and internal invariants use assert.
+  "S603", "S607",      # Explicit argv, including intentionally PATH-resolved CLI tools.
+  "TID252",           # Relative imports are intentional within the package.
+  "TRY301",           # Some try blocks deliberately handle validation failures and native failures together.
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Examples and tests are deliberately not importable packages. Native tests and controls
+# import optional dependencies on demand and inspect internals not exposed by the public API.
+"benchmarks/*.py" = ["INP001", "PLC0415", "ANN", "D102", "D103", "PLR2004"]
+"benchmarks/runner.py" = ["T201"]
+"benchmarks/*_control.py" = ["SLF001"]
+"examples/**/*.py" = ["INP001", "PLC0415", "T201", "ANN", "D102", "D103", "PLR2004"]
+"tests/**/*.py" = ["D100", "D102", "D103", "INP001", "PLC0415", "SLF001", "ANN", "PLR2004", "PLR0913", "PLR0917"]
+"setup_native.py" = ["PLC0415", "T201", "ANN", "D103", "PLR2004"]
+# GPU adapters keep optional imports behind backend selection and share native lifecycle state.
+"nuxs/inference/**/*.py" = ["PLC0415", "SLF001"]
+"nuxs/training/*.py" = ["PLC0415", "SLF001"]
+# Python annotations on DSL kernels can have runtime meaning.
+"nuxs/inference/local/kernels.py" = ["ANN001", "PLR0913", "PLR0917"]
+"nuxs/routing/_metadata.py" = ["ANN001", "ANN202", "PLR0913", "PLR0917"]
+"nuxs/routing/_triton.py" = ["ANN001", "PLR0913", "PLR0917"]
+"nuxs/training/_reduce.py" = ["ANN001", "ANN003", "ANN202", "PLR0913", "PLR0917"]
+"nuxs/training/_topk.py" = ["ANN001", "ANN202"]
+# Raw tensor operands and fake implementations must match native operator schemas.
+"nuxs/training/_projections.py" = ["ANN001", "ANN202", "ARG001", "PLR0913", "PLR0917"]
+"nuxs/training/_router.py" = ["ANN001", "ANN202", "ARG001", "PLR0913", "PLR0917"]
+# These adapters receive dynamically shaped upstream objects.
+"nuxs/inference/local/persistent_gemm.py" = ["ANN401"]
+"nuxs/inference/local/vllm.py" = ["ANN401"]
+# vLLM calls these adapters with fixed positional signatures.
+"nuxs/inference/deepep/experts.py" = ["PLR0913", "PLR0917"]
+"nuxs/inference/deepep/transport.py" = ["PLR0917"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.flake8-annotations]
+mypy-init-return = true
+suppress-none-returning = true
+
+[tool.ruff.lint.pep8-naming]
+extend-ignore-names = ["F"] # torch.nn.functional's conventional alias.
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-branches = 12
+max-args = 12
+max-positional-args = 8
+# Matrix and expert-bank ranks are part of the tensor notation.
+extend-allow-magic-values = [2, 3]
+max-statements = 100
+max-returns = 8

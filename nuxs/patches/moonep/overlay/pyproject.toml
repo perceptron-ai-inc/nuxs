@@ -1,0 +1,17 @@
+# Derived from the pinned Moonshot AI source where applicable; see LICENSE.
+# Downstream regions are marked below.
+
+# =====================================================================
+# BEGIN PERCEPTRON CHANGE
+# Declare static metadata so uv can lock MoonEP without building CUDA.
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1", "torch==2.13.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moonep"
+version = "0.0.1"
+requires-python = ">=3.12,<3.13"
+dependencies = ["torch==2.13.0", "nvidia-cutlass-dsl[cu13]==4.6.0"]
+# END PERCEPTRON CHANGE
+# =====================================================================

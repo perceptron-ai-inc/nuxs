@@ -1,0 +1,6 @@
+[submodule "moonep"]
+	path = nuxs/patches/moonep/upstream
+	url = https://github.com/MoonshotAI/MoonEP.git
+[submodule "deepep"]
+	path = nuxs/patches/deepep/upstream
+	url = https://github.com/deepseek-ai/DeepEP.git

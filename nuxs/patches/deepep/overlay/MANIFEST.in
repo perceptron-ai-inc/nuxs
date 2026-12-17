@@ -1,0 +1,10 @@
+# Derived from the pinned DeepSeek source where applicable; see LICENSE.
+# Downstream regions are marked below.
+
+# =====================================================================
+# BEGIN PERCEPTRON CHANGE
+# Keep the private linker interface and all license files in source builds.
+include LICENSE NVSHMEM-LICENSE.txt NVSHMEM-NOTICE deep_ep_cpp.map setup.py pyproject.toml
+recursive-include csrc *.cpp *.hpp *.cu *.cuh CMakeLists.txt
+# END PERCEPTRON CHANGE
+# =====================================================================

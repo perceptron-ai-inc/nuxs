@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use NuXS in your research, please cite the accompanying paper."
+title: "NuXS: Efficient Execution of Adaptive-Compute MoEs"
+type: software
+version: 0.1.0
+repository-code: "https://github.com/perceptron-ai-inc/nuxs"
+authors:
+  - family-names: Guevorguian
+    given-names: Philipp
+  - family-names: Aghajanyan
+    given-names: Armen
+  - family-names: Shrivastava
+    given-names: Akshat
+preferred-citation:
+  type: report
+  title: "NuXS: Efficient Execution of Adaptive-Compute MoEs"
+  authors:
+    - family-names: Guevorguian
+      given-names: Philipp
+    - family-names: Aghajanyan
+      given-names: Armen
+    - family-names: Shrivastava
+      given-names: Akshat
+  institution:
+    name: Perceptron
+  year: 2026
+  url: "https://papers.perceptron.inc/nuxs_adaptive.pdf"

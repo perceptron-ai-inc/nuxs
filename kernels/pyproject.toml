@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nuxs-kernels"
+version = "0.1.0"
+description = "NuXS training and inference kernels for NVIDIA Hopper, Torch 2.13 and CUDA 13"
+readme = { content-type = "text/markdown", text = """
+# NuXS kernels
+
+Install `nuxs[all]` for [NuXS](https://github.com/perceptron-ai-inc/nuxs) training
+and inference on NVIDIA Hopper. Use CPython 3.12 on Linux x86-64 with glibc 2.34+
+and a CUDA 13-compatible driver.
+
+This wheel provides the patched QuACK, MoonEP, DeepEP and DeepGEMM implementations
+used by NuXS. They live under `nuxs_kernels` so vLLM can use upstream QuACK.
+Use the `nuxs` Python API rather than importing these kernels directly.
+""" }
+requires-python = "==3.12.*"
+license = "BSD-3-Clause AND Apache-2.0 AND MIT AND LicenseRef-NVIDIA-NVSHMEM"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/*"]
+dependencies = [
+  "torch==2.13.0",
+  "triton==3.7.1",
+  "nvidia-cutlass-dsl[cu13]==4.6.0",
+  "nvidia-nvshmem-cu13==3.4.5",
+  "apache-tvm-ffi>=0.1.6,<0.2",
+  "torch-c-dlpack-ext",
+  "einops",
+]
+
+[project.urls]
+Repository = "https://github.com/perceptron-ai-inc/nuxs"
+
+[tool.hatch.build.targets.wheel]
+packages = ["nuxs_kernels"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"

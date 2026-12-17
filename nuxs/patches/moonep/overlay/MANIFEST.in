@@ -1,0 +1,11 @@
+# Derived from the pinned Moonshot AI source where applicable; see LICENSE.
+# Downstream regions are marked below.
+
+# =====================================================================
+# BEGIN PERCEPTRON CHANGE
+# Include the upstream license and native CUDA inputs in source
+# distributions.
+include LICENSE
+recursive-include csrc *.cu *.cuh
+# END PERCEPTRON CHANGE
+# =====================================================================

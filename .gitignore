@@ -1,0 +1,14 @@
+.venv/
+/.venv-native/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+/nuxs/patches/*/source/
+.evidence/
+.DS_Store
+._*
