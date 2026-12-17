@@ -4,7 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/nuxs)](https://pypi.org/project/nuxs/)
 [![CPU tests](https://img.shields.io/badge/CI-CPU%20tests-675f5c)](https://github.com/perceptron-ai-inc/nuxs/actions/workflows/cpu.yml)
 
-[Blog](https://www.perceptron.inc/blog/nuxs) · [Installation](#native-setup-on-hopper) · [Training](docs/training.md) · [Inference](docs/inference.md) · [Benchmarks](docs/benchmarks.md)
+[Blog](https://www.perceptron.inc/blog/nuxs) · [Installation](#installation) · [Training](docs/training.md) · [Inference](docs/inference.md) · [Benchmarks](docs/benchmarks.md)
 
 NuXS lets a pretrained mixture-of-experts (MoE) model choose how many experts to run for each token.
 A conventional top-8 router always picks eight. With NuXS, it can pick anywhere from zero to eight.
@@ -25,9 +25,26 @@ also vary the number of experts per token. We use one router row for all null sl
 [Kilian et al](https://arxiv.org/abs/2601.15370) and have since leveraged this approach for
 [Isaac 0.5](https://www.perceptron.inc/blog/introducing-isaac-0-5).
 
+## Installation
+
+For **GPU training and inference**, install from [PyPI](https://pypi.org/project/nuxs/) in a fresh CPython 3.12 environment:
+
+```sh
+pip install 'nuxs[all]'
+```
+
+You’ll need an NVIDIA Hopper GPU (SM90), Linux x86-64 with glibc 2.34+, a CUDA 13-compatible driver
+and a C compiler. The GPU kernels are included.
+
+For **CPU routing and reference layers**, use Python 3.12 or 3.13:
+
+```sh
+pip install nuxs
+```
+
 ## Start from a pretrained layer
 
-For a SwiGLU layer with a softmax router, pass contiguous BF16 tensors on one [Hopper GPU](#native-setup-on-hopper):
+For a SwiGLU layer with a softmax router, pass contiguous BF16 tensors on one [Hopper GPU](#installation):
 `up[E,2F,D]` (gate then value), `down[E,D,F]`, `router_weight[E,D]` and `x[tokens,D]`.
 
 ```python
@@ -71,12 +88,6 @@ between CUDA graph replays ([paper, §3.2](https://papers.perceptron.inc/nuxs_ad
 
 ## Try routing on CPU
 
-From the checkout with Python 3.12 or 3.13:
-
-```sh
-python -m pip install .
-```
-
 Change only the null score in the last column to reproduce the four tokens above:
 
 ```python
@@ -91,19 +102,19 @@ real = routes.expert_ids < config.num_real_experts
 print(real.sum(dim=1).tolist())  # [8, 5, 2, 0]
 ```
 
-To train a tiny language model for two steps on CPU:
+From a checkout of this repository, you can also train a tiny language model for two steps on CPU:
 
 ```sh
 python examples/training_examples.py train --backend reference --demo
 ```
 
-## Native setup on Hopper
+<details>
+<summary>Build from source</summary>
 
-The PyPI alpha (`0.1.0a1`) includes routing only. For training and inference, build from source.
+### Native setup on Hopper
 
-Use Linux x86-64 with glibc 2.34+, an NVIDIA Hopper GPU (SM90), a CUDA 13-compatible driver
-and a C compiler. From the checkout, use Make and [uv](https://docs.astral.sh/uv/) to install
-the Python 3.12 training environment and train a tiny language model for two steps:
+In addition to the [GPU requirements](#installation), install Make and [uv](https://docs.astral.sh/uv/).
+From the repository root, set up single-GPU training and run a two-step demo:
 
 ```sh
 make setup-training
@@ -114,11 +125,8 @@ make setup-training
 
 Run `make setup-all` instead for MoonEP training and [inference](docs/inference.md).
 The build also needs a CUDA-compatible C++ compiler and RDMA headers (`libibverbs-dev` on Ubuntu).
-With [both wheels](docs/benchmarks.md#local-pip-install) in one directory:
 
-```sh
-PIP_FIND_LINKS=/path/to/wheels python -m pip install 'nuxs[all]'
-```
+</details>
 
 <details>
 <summary>Checks and tests</summary>

@@ -370,7 +370,6 @@ PIP_FIND_LINKS=/path/to/wheels python -m pip install 'NuXS[all]'
 python -m pip check
 ```
 
-Keep PyPI enabled for public dependencies. In a source checkout, `'.[all]'` selects the
-local project instead of the NuXS wheel, but still needs `--find-links` for `nuxs-kernels`.
-Pip does not read `[tool.uv.sources]`. Once both wheels are published, the same install
-command works without `PIP_FIND_LINKS`.
+For the published release, run `pip install 'nuxs[all]'` without `PIP_FIND_LINKS`.
+For local builds, `PIP_FIND_LINKS` lets pip search the wheel directory alongside PyPI.
+If both offer the same version, pass both wheel paths directly to test the exact files you built.
